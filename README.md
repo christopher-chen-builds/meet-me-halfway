@@ -1,0 +1,52 @@
+# Meet Me Halfway
+
+Where should two New Yorkers meet if neither wants the longest trip? Compare the fastest combined journey with the smallest possible maximum, using scheduled trains at 423 subway complexes.
+
+![Blue and orange train paths converge at 14 St–Union Sq. The ranked list shows a 22-minute trip from 125 St and a 21-minute trip from Myrtle–Wyckoff Avs.](docs/desktop.png)
+
+[Phone view](docs/mobile.png) · [Wide preview](docs/share.png) · [Sources and rights](docs/sources.md)
+
+## Run locally
+
+Use Node 22 or newer, npm and Python 3.11 or newer. The three compiled schedules and simplified shoreline are included.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+python3 -m http.server 0 --bind 127.0.0.1 --directory dist
+```
+
+Open the loopback address and port printed by Python. The build uses relative paths, including its worker and font. Serving the files over HTTP enables the worker. No API keys, map service or runtime package downloads are needed.
+
+## Reproduce the opening trip
+
+Load the original example or append `#fall26/A15/L17/am` to the local URL. Leave the transfer limit at two. Both travelers start at 8 AM on Tuesday, December 15, 2026.
+
+| Goal | Meet at | A | B | Total | Difference |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Shortest worst trip | 14 St–Union Sq | 22 | 21 | 43 | 1 |
+| Fewest total minutes | Myrtle–Wyckoff Avs | 39.5 | 0 | 39.5 | 39.5 |
+
+All figures are minutes. A waits one minute, rides the A train from 8:01 to 8:17, walks 90 seconds to the L, waits 30 seconds and rides from 8:19 to 8:22. B boards the L at 8:02:30 and arrives at 8:21. Balancing the trips adds 3½ minutes overall and cuts 17½ minutes off the longer trip. Select **36 Av** below the itineraries to inspect the geographic midpoint.
+
+## How the result is calculated
+
+The [Python compiler](scripts/compile_feed.py) applies calendar exceptions, orders platform events and keeps three hours per departure. The [worker](src/worker.js) runs a [round-based search](src/route.js) for each traveler. Each round boards one more train. A rider stays aboard through intermediate stops. Between trains only a direct permitted transfer can make the next platform ready. Each arrival retains the boarding, walk, path and prior legs.
+
+For every shared destination, compute the sum, maximum and absolute difference of elapsed seconds. Sort by the selected metric, the other metric, total transfers, then stable station ID. Origin complexes are eligible. Selecting a dot or ranked row shows the actual journeys to that choice. Links store just the snapshot, origins and departure. They reset the goal, transfer limit and selection.
+
+## Boundaries
+
+This is a dated, scheduled-only replay. Choose December 15 at 8 AM or 6 PM, or Saturday, December 19 at 11 AM, all in 2026 New York time. Choose zero, one or two transfers per person. Entry and exit walks, finding one another within a complex, delays, fares, accessible routing, buses and Staten Island Railway are outside the model. Check [current MTA alerts](https://www.mta.info/alerts) before traveling.
+
+## Verify
+
+```sh
+npm test
+npm run build
+npm run browser
+```
+
+The browser check launches installed Google Chrome headlessly on a random loopback port. It checks layouts, controls, keyboard use, network isolation and WCAG rules with axe. Set `CAPTURE=1` for the last command to refresh the three browser captures. See the [source ledger](docs/sources.md) for the optional pinned rebuild and raw trip cross-check.
+
+An independent personal project by Christopher Chen. [Portfolio caption and image descriptions](docs/caption.md).
