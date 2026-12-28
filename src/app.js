@@ -69,6 +69,10 @@ function help() {
     para(
       'Shortest worst trip keeps the longer ride as short as possible. Fewest total minutes adds both trips, even if one person stays put. Select any reachable dot to compare it with the winner.',
     ),
+    el('h3', 'What does a fairer split cost?'),
+    para(
+      'In the Tuesday 8 AM example, meeting at Myrtle–Wyckoff Avs takes A 39.5 minutes from 125 St. B is already there. At 14 St–Union Sq, A travels 22 minutes and B travels 21. A saves 17.5 minutes and B adds 21, so the pair spends 3.5 extra minutes in total.',
+    ),
     el('h3', 'From platform to platform'),
     para(
       'Both people start ready to board at the same time, at any platform in their origin complex. The clock includes initial waits, rides, transfer minimums and connection waits. It stops at the first platform reached in the meeting complex. Allow extra time for street entry, exits and finding each other.',
@@ -123,13 +127,16 @@ async function main() {
     start,
     request = 0,
     ordered = [],
-    selected
+    selected,
+    keepStation
+  const originName = (id) => a !== b && name(a) === name(b) ? name(id) + ' · ' + id : name(id)
   const map = diagram($('#diagram'), stations, geography, name, choose)
   const worker = new Worker('./worker.js', { type: 'module' })
   if (location.hash && !initial) notify('Invalid trip link. Showing the original example.')
   const results = $('#results'),
     trips = $('#routes')
-  function refresh() {
+  function refresh(preferred) {
+    keepStation = preferred
     for (const [index, id] of [a, b].entries()) {
       const side = index ? 'B' : 'A'
       const node = $('#origin' + side)
@@ -161,12 +168,12 @@ async function main() {
     routes = data.routes
     start = data.start
     results.removeAttribute('aria-busy')
-    sort()
+    sort(keepStation)
   }
-  function sort() {
+  function sort(preferred) {
     for (const mode of ['worst', 'total']) $('#' + mode).setAttribute('aria-pressed', goal === mode)
     ordered = rank(routes, goal)
-    choose(ordered[0]?.id)
+    choose(ordered.find((row) => row.id === preferred)?.id ?? ordered[0]?.id)
   }
   function choose(id) {
     selected = ordered.find((r) => r.id === id)
@@ -212,7 +219,7 @@ async function main() {
       const label = el('div', undefined, 'barLabel')
       const value = el('strong', minutes(seconds))
       value.append(el('small', ' min'))
-      label.append(badge(side), el('span', name(origin)), value)
+      label.append(badge(side), el('bdi', originName(origin)), value)
       const track = el('div', undefined, 'track'),
         bar = el('div')
       bar.style.width = (100 * seconds) / (r.worst || 1) + '%'
@@ -231,16 +238,9 @@ async function main() {
     const fair = rank(routes, 'worst')[0],
       fast = rank(routes, 'total')[0]
     const note = el('div', undefined, 'note')
-    const change = (key) => {
-      const delta = fair[key] - fast[key]
-      return (
-        key.toUpperCase() +
-        (delta < 0
-          ? ' saves ' + duration(-delta)
-          : delta > 0
-            ? ' travels ' + duration(delta) + ' more'
-            : ' takes the same time')
-      )
+    function split(row) {
+      const station = name(row.id) + (name(fair.id) === name(fast.id) ? ' (' + row.id + ')' : '')
+      return station + ' takes ' + duration(row.a) + ' for A and ' + duration(row.b) + ' for B.'
     }
     if (r !== win) {
       const metric = goal === 'worst' ? 'longer trip' : 'combined time'
@@ -256,24 +256,12 @@ async function main() {
               '.'
           : 'Tied on ' + metric + '. ' + name(win.id) + ' wins the tiebreak.',
       )
-    } else if (fair.id === fast.id)
-      note.append(
-        'Both goals pick this station. No extra travel time is needed to minimize the longer trip.',
-      )
-    else {
-      const lead = el('strong', 'The trade-off')
-      note.append(
-        lead,
-        ' Switching from ' +
-          name(fast.id) +
-          ' to ' +
-          name(fair.id) +
-          ', ' +
-          change('a') +
-          ' and ' +
-          change('b') +
-          '.',
-      )
+    } else if (a === b) {
+      note.append('You’re both at ' + name(a) + ' already. Neither of you needs a train.')
+    } else if (fair.id === fast.id) {
+      note.append('Both goals pick this station. No extra travel time is needed to minimize the longer trip.')
+    } else {
+      note.append(el('strong', 'The trade-off'), ' ' + split(fair) + ' ' + split(fast))
     }
     results.append(note)
     const header = el('div', undefined, 'rankhead')
@@ -310,7 +298,7 @@ async function main() {
         count = changes(route)
       const section = el('article', undefined, side)
       const head = el('div', undefined, 'routeHead')
-      head.append(badge(side), el('h3', name(origin)), el('strong', duration(route.time - start)))
+      head.append(badge(side), el('h3', originName(origin)), el('strong', duration(route.time - start)))
       const summary = el(
         'div',
         count === 0
@@ -357,7 +345,8 @@ async function main() {
     const why = el('aside')
     why.append(el('h3', 'What about the geographic midpoint?'))
     const intro = name(center) + ' is closest to the point halfway between the two starts. '
-    if (!midpoint)
+    if (a === b) why.append(para('Your two starting points coincide at ' + name(a) + '.'))
+    else if (!midpoint)
       why.append(para(intro + 'It’s out of reach for at least one traveler with these settings.'))
     else if (midpoint === win)
       why.append(para(intro + 'It also wins on travel time for this goal.'))
@@ -385,6 +374,21 @@ async function main() {
       })
       inspect.append(icon('arrow'))
       why.append(inspect)
+    }
+    if (fair.id !== fast.id) {
+      const saved = fair.a < fast.a ? 'A' : 'B'
+      const added = saved === 'A' ? 'B' : 'A'
+      const delta = (side) => duration(Math.abs(fair[side.toLowerCase()] - fast[side.toLowerCase()]))
+      const cost = el('section')
+      cost.append(
+        el('h3', 'What does the fairer split cost?'),
+        para(
+          'Meeting at ' + name(fair.id) + ' instead of ' + name(fast.id) + ' saves ' +
+          saved + ' ' + delta(saved) + ' and adds ' + delta(added) + ' for ' + added +
+          '. Together you travel ' + duration(fair.total - fast.total) + ' more.',
+        ),
+      )
+      why.append(cost)
     }
     trips.append(why)
   }
@@ -470,7 +474,7 @@ async function main() {
   $('#explore').onclick = () => search('meeting')
   $('#swap').onclick = () => {
     ;[a, b] = [b, a]
-    refresh()
+    refresh(selected?.id)
   }
   $('#window').onchange = (e) => {
     windowId = e.target.value
@@ -483,6 +487,7 @@ async function main() {
   for (const mode of ['total', 'worst'])
     $('#' + mode).onclick = () => {
       goal = mode
+      keepStation = undefined
       sort()
     }
   function restart(preset) {

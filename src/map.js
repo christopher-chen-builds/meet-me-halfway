@@ -110,6 +110,7 @@ export function diagram(canvas, stations, geography, name, select) {
     origins = [],
     options = [],
     points = [],
+    tags = [],
     zoom = 1,
     pan = [0, 0],
     drag
@@ -272,6 +273,7 @@ export function diagram(canvas, stations, geography, name, select) {
       })
     }
     // Reserve space for controls, then choose the least obstructed label position.
+    tags = []
     const occupied = ['.zoom', '#explore'].map((selector) => {
       const node = document.querySelector(selector)
       return [
@@ -296,7 +298,8 @@ export function diagram(canvas, stations, geography, name, select) {
       if (x < 0 || x > width || y < 0 || y > height) return
       const size = compact ? 12 : 14
       ctx.font = '800 ' + size + 'px DM'
-      const label = name(id)
+      const sameName = origins[0] !== origins[1] && name(origins[0]) === name(origins[1])
+      const label = name(id) + (sameName && origins.includes(id) ? ' · ' + id : '')
       const h = compact ? 31 : 38,
         w = Math.min(ctx.measureText(label).width + (target ? 26 : 44), width - 20)
       const gap = target ? 24 : 15
@@ -332,6 +335,7 @@ export function diagram(canvas, stations, geography, name, select) {
       })
       const { tx, ty } = placements.sort((a, b) => a.cost - b.cost)[0]
       occupied.push([tx, ty, w, h])
+      tags.push({ id, tx, ty, w, h })
       ctx.save()
       ctx.shadowColor = '#14293638'
       ctx.shadowOffsetY = 2
@@ -366,6 +370,9 @@ export function diagram(canvas, stations, geography, name, select) {
     })
   }
   function closest(x, y) {
+    // A label covers other dots. Only select the labeled complex if both can reach it.
+    const tag = tags.findLast((t) => Math.abs(x - t.tx) <= t.w / 2 && Math.abs(y - t.ty) <= t.h / 2)
+    if (tag) return options.includes(tag.id) ? tag.id : undefined
     let hit,
       d = 14
     for (const {

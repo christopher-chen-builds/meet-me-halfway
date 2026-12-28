@@ -29,6 +29,12 @@ Load the original example or append `#fall26/A15/L17/am` to the local URL. Leave
 
 All figures are minutes. A waits one minute, rides the A train from 8:01 to 8:17, walks 90 seconds to the L, waits 30 seconds and rides from 8:19 to 8:22. B boards the L at 8:02:30 and arrives at 8:21. Balancing the trips adds 3½ minutes overall and cuts 17½ minutes off the longer trip. Select **36 Av** below the itineraries to inspect the geographic midpoint.
 
+## What three extra minutes buy on Saturday
+
+Choose **Uptown to Downtown** or open `#fall26/120/420/sat`. At 11 AM on December 19, meeting at Fulton St takes 22½ minutes from 96 St and 5½ from Bowling Green. Meeting at Grand Central–42 St takes 15½ minutes each. A saves seven minutes and B adds ten. The total rises from 28 to 31 minutes, and the 17-minute gap disappears.
+
+Swap travelers to reverse the two itineraries while keeping the station you’re inspecting. For stations with the same name, use the line list and ID. For example, A15 and 621 are different 125 St stations.
+
 ## How the result is calculated
 
 The [Python compiler](scripts/compile_feed.py) applies calendar exceptions, orders platform events and keeps three hours per departure. The [worker](src/worker.js) runs a [round-based search](src/route.js) for each traveler. Each round boards one more train. A rider stays aboard through intermediate stops. Between trains only a direct permitted transfer can make the next platform ready. Each arrival retains the boarding, walk, path and prior legs.

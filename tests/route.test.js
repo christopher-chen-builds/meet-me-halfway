@@ -126,3 +126,44 @@ test('links must identify exactly two canonical IDs and one replay', () => {
   ])
     assert.equal(parseLink(hash, s), null)
 })
+
+test('the cost of fairness is the change in combined travel, regardless of traveler order', () => {
+  for (const [window, a, b, fairId, fastId, extra, saved] of [
+    ['am', 'A15', 'L17', '635', 'L17', 210, 1050],
+    ['sat', '120', '420', '631', '229', 180, 420],
+  ]) {
+    const schedule = read(window)
+    const x = journeys(s, schedule, a, 2)
+    const y = journeys(s, schedule, b, 2)
+    for (const [left, right] of [[x, y], [y, x]]) {
+      const common = compare(left, right, schedule.start)
+      const fair = rank(common, 'worst')[0]
+      const fast = rank(common, 'total')[0]
+      assert.deepEqual([fair.id, fast.id], [fairId, fastId])
+      assert.equal(fair.total - fast.total, extra)
+      assert.equal(fast.worst - fair.worst, saved)
+      assert.equal(fair.a - fast.a + (fair.b - fast.b), extra)
+    }
+  }
+})
+
+test('a train visiting the origin twice can be boarded on the second visit', () => {
+  const loop = {
+    start: 600,
+    trips: [run(['A', 580], ['B', 610], ['A', 630], ['D', 670])],
+  }
+  const routes = journeys(toy, loop, 'A', 0)
+  assert(!routes.has('B'))
+  assert.equal(routes.get('D').legs[0].board, 630)
+  assert.deepEqual(routes.get('D').legs[0].path, ['A', 'D'])
+  assert.equal(routes.get('A').time, 600)
+})
+
+test('Flushing and Canarsie have no common direct stop in the morning replay', () => {
+  const w = read('am')
+  const common = (max) =>
+    compare(journeys(s, w, '701', max), journeys(s, w, 'L29', max), w.start)
+  assert.deepEqual(common(0), [])
+  assert.equal(rank(common(1), 'worst')[0].id, '635')
+  assert.equal(rank(common(2), 'worst')[0].id, 'G29')
+})
