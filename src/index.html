@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self'; script-src 'self'; style-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Compare two scheduled NYC subway journeys and find a fair station to meet at. A dated transit experiment by Christopher Chen.">
+  <title>Meet Me Halfway · NYC subway</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap mast">
+    <h1><img src="./mark.svg" alt="" width="44" height="42">Meet Me Halfway</h1>
+    <nav aria-label="Trip tools">
+      <button id="examples" data-icon="dice">Examples</button>
+      <button id="help" data-icon="info">How it works</button>
+      <button id="reset" aria-label="Reset to original trip" title="Reset to original trip" data-icon="reset"></button>
+      <button id="share" class="dark" data-icon="share">Share<span> trip</span></button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="controls" role="group" aria-label="Where are you starting?">
+    <div class="origins">
+      <button class="origin" id="originA" aria-haspopup="dialog"><span class="badge A">A</span><span class="field"><strong></strong><small></small></span><i data-icon="down"></i></button>
+      <button id="swap" data-icon="swap" aria-label="Swap travelers" title="Swap travelers"></button>
+      <button class="origin" id="originB" aria-haspopup="dialog"><span class="badge B">B</span><span class="field"><strong></strong><small></small></span><i data-icon="down"></i></button>
+    </div>
+    <label class="picker"><i data-icon="clock"></i><span class="field"><small>Leave at</small><strong id="leave"></strong></span><i data-icon="down"></i>
+      <select id="window" aria-label="Departure time">
+        <option value="am">Tue, Dec 15 · 8:00 AM</option><option value="pm">Tue, Dec 15 · 6:00 PM</option><option value="sat">Sat, Dec 19 · 11:00 AM</option>
+      </select>
+    </label>
+    <label class="picker"><i data-icon="change"></i><span class="field"><small>Transfers</small><strong id="cap"></strong></span><i data-icon="down"></i>
+      <select id="limit" aria-label="Transfer limit"><option value="0">Direct only</option><option value="1">Up to 1</option><option value="2" selected>Up to 2</option></select>
+    </label>
+  </div>
+  <div class="strip">
+    <span><i data-icon="calendar"></i><span id="date"></span><span class="bullet">·</span> Scheduled only</span>
+    <a href="https://www.mta.info/alerts" target="_blank" rel="noopener noreferrer">MTA service<span class="wide"> alerts</span><i data-icon="external"></i></a>
+  </div>
+  <div class="workspace">
+    <section class="map" aria-label="Subway diagram">
+      <canvas id="diagram" aria-label="Two routes to the selected station. Use the station picker or ranked list to explore other stops. Text itineraries follow."></canvas>
+      <div class="zoom">
+        <button id="in" aria-label="Zoom in" data-icon="plus"></button>
+        <button id="out" aria-label="Zoom out" data-icon="minus"></button>
+        <button id="fit" aria-label="Fit routes" data-icon="fit"></button>
+      </div>
+      <button id="explore" data-icon="search">Explore stations</button>
+      <div id="hover" hidden></div>
+    </section>
+    <div class="objective" role="group" aria-label="Choose a goal">
+      <button id="worst" aria-pressed="true" data-icon="balance">Shortest worst trip</button>
+      <button id="total" aria-pressed="false" data-icon="sum">Fewest total minutes</button>
+    </div>
+    <section id="results" aria-label="Meeting point" aria-live="polite"></section>
+    <section id="routes" aria-label="Both itineraries"></section>
+  </div>
+</main>
+<footer class="wrap">
+  <span>By Christopher Chen</span>
+  <span>Source <a href="https://www.mta.info/developers" target="_blank" rel="noopener noreferrer">MTA subway schedules</a> · <button id="assumptions">Assumptions</button></span>
+</footer>
+<dialog id="modal" aria-labelledby="heading">
+  <div class="dialogHead"><h2 id="heading"></h2><button data-icon="close" id="close" aria-label="Close dialog"></button></div>
+  <div id="content"></div>
+</dialog>
+<div role="status" id="notice" hidden></div>
+</body>
+</html>
