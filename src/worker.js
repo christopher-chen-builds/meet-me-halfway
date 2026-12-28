@@ -1,4 +1,4 @@
-import {journeys, compare} from './route.js'
+import { journeys, compare } from './route.js'
 
 const cache = new Map()
 async function load(file) {
@@ -9,15 +9,18 @@ async function load(file) {
   }
   return cache.get(file)
 }
-onmessage = async ({data: {a,b,windowId,limit,request}}) => {
+onmessage = async ({ data: { a, b, windowId, limit, request } }) => {
   try {
-    if (!['am','pm','sat'].includes(windowId) || ![0,1,2].includes(limit)) throw Error()
+    if (!['am', 'pm', 'sat'].includes(windowId) || ![0, 1, 2].includes(limit)) throw Error()
     const [stations, schedule] = await Promise.all([load('stations'), load(windowId)])
-    if (![a,b].every(id => stations[id]?.group === id)) throw Error()
-    const routes = compare(journeys(stations,schedule,a,limit),
-      journeys(stations,schedule,b,limit), schedule.start)
-    postMessage({request, routes, start: schedule.start})
+    if (![a, b].every((id) => stations[id]?.group === id)) throw Error()
+    const routes = compare(
+      journeys(stations, schedule, a, limit),
+      journeys(stations, schedule, b, limit),
+      schedule.start,
+    )
+    postMessage({ request, routes, start: schedule.start })
   } catch {
-    postMessage({request, error: true})
+    postMessage({ request, error: true })
   }
 }

@@ -1,0 +1,249 @@
+// Run against the static output under a project subdirectory on a loopback port.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { extname } from 'node:path'
+import { chromium } from 'playwright'
+import axe from 'axe-core'
+
+const types = {
+  '.html': 'text/html',
+  '.css': 'text/css',
+  '.js': 'text/javascript',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+}
+const server = createServer(async (req, res) => {
+  try {
+    const file = req.url === '/halfway/' ? 'index.html' : req.url.replace(/^\/halfway\//, '')
+    if (!/^(data\/)?[a-z]+\.[a-z0-9]+$/.test(file)) throw Error()
+    const buffer = await readFile('dist/' + file)
+    res.writeHead(200, { 'Content-Type': types[extname(file)] })
+    res.end(buffer)
+  } catch {
+    res.writeHead(404)
+    res.end()
+  }
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const url = 'http://127.0.0.1:' + server.address().port + '/halfway/'
+let browser
+try {
+  browser = await chromium.launch({ channel: 'chrome', headless: true })
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(6000)
+  const failures = [],
+    resources = new Set()
+  context.on('request', (req) => {
+    if (!req.url().startsWith(url)) failures.push('Unexpected request ' + req.url())
+    resources.add(req.url().slice(url.length))
+  })
+  context.on('response', (res) => {
+    if (!res.ok()) failures.push(res.status() + ' ' + res.url())
+  })
+  page.on('pageerror', (e) => failures.push(e.message))
+  page.on('console', (msg) => {
+    if (['error', 'warning'].includes(msg.type())) failures.push(msg.text())
+  })
+  // Capture share output without writing to a system clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          window.copied = text
+        },
+      },
+    })
+  })
+  const $ = (selector) => page.locator(selector)
+  const text = (selector) => $(selector).innerText()
+  const click = (selector) => $(selector).click()
+  const ready = async () => {
+    await $('#results:not([aria-busy]) h2').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    )
+  }
+  async function audit(label) {
+    await page.evaluate(axe.source)
+    const violations = await page.evaluate(async () =>
+      (
+        await window.axe.run(document, {
+          runOnly: {
+            type: 'tag',
+            values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],
+          },
+        })
+      ).violations.map((v) => [v.id, v.nodes.slice(0, 4).map((n) => [n.target, n.failureSummary])]),
+    )
+    if (violations.length) console.log(JSON.stringify(violations))
+    if (violations.length) failures.push([label, violations])
+    console.log(label, 'accessibility violations', violations.length)
+  }
+  async function layout(width, height, label, zoom = 1) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate((z) => {
+      document.body.style.zoom = z
+    }, zoom)
+    await ready()
+    const result = await page.evaluate(() => {
+      const cw = document.documentElement.clientWidth
+      const box = document.querySelector('canvas').getBoundingClientRect()
+      return {
+        overflow: document.documentElement.scrollWidth - cw,
+        canvas: [Math.round(box.width), Math.round(box.height)],
+        offscreen: [...document.querySelectorAll('button,select,article')]
+          .filter((node) => {
+            const r = node.getBoundingClientRect()
+            return r.right > cw + 1 || r.left < -1
+          })
+          .map((node) => node.id || node.className),
+      }
+    })
+    console.log(label, width, height, result)
+    assert.equal(result.overflow, 0)
+    assert.deepEqual(result.offscreen, [])
+    assert(result.canvas[0] > 200 && result.canvas[1] > 200)
+    if (process.env.CAPTURE && ['desktop', 'share', 'mobile'].includes(label))
+      await page.screenshot({ path: 'docs/' + label + '.png' })
+    if (process.env.EVIDENCE)
+      await page.screenshot({ path: process.env.EVIDENCE + '/' + label + '.png', fullPage: true })
+  }
+  await page.goto(url)
+  await ready()
+  assert.equal(await text('#results h2'), '14 St–Union Sq')
+  assert.equal(await text('.metrics'), '43 min total\n·\n1 min apart')
+  assert.match(await text('#routes'), /Transfer walk · 1.5 min/)
+  assert.match(await text('#routes'), /8:02:30 AM/)
+  assert.match(await text('aside'), /49 min.*22 min/)
+  const links = await page.locator('a').evaluateAll((nodes) => nodes.map((n) => n.href))
+  assert.deepEqual(links, ['https://www.mta.info/alerts', 'https://www.mta.info/developers'])
+  await layout(1440, 900, 'desktop')
+  await audit('desktop')
+  await layout(1200, 630, 'share')
+  await layout(768, 1024, 'tablet')
+  await layout(320, 740, 'narrow')
+  await layout(1440, 900, 'zoom', 2)
+  await layout(390, 844, 'mobile')
+  await audit('mobile')
+  await click('#total')
+  assert.equal(await text('#results h2'), 'Myrtle–Wyckoff Avs')
+  assert.match(await text('#routes'), /Already here/)
+  await click('#worst')
+  await $('.rank').nth(1).click()
+  assert.equal(await text('#results h2'), '3 Av')
+  assert.match(await text('.note'), /1 min longer/)
+  await click('aside button')
+  assert.equal(await text('#results h2'), '36 Av')
+  await click('aside button')
+  await click('#swap')
+  await ready()
+  assert.equal(await text('#results h2'), '14 St–Union Sq')
+  assert.match(await text('.barRow.A'), /21 min/)
+  await $('#window').selectOption('sat')
+  await ready()
+  assert.match(await text('#date'), /19/)
+  await $('#limit').selectOption('1')
+  await ready()
+  await click('#share')
+  assert.equal(await page.evaluate(() => window.copied), url + '#fall26/L17/A15/sat')
+  await click('#reset')
+  await ready()
+  for (const [index, station] of [
+    [1, '7 Av'],
+    [2, 'Grand Central–42 St'],
+    [0, '14 St–Union Sq'],
+  ]) {
+    await click('#examples')
+    await $('.choice').nth(index).click()
+    await ready()
+    assert.equal(await text('#results h2'), station)
+  }
+  await click('#help')
+  await audit('help dialog')
+  await page.keyboard.press('Escape')
+  await click('#assumptions')
+  await click('#close')
+  await click('#originB')
+  await $('#content input').fill('125 St')
+  await audit('station search')
+  await $('#content input').fill('A15')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await ready()
+  assert.match(await text('.metrics'), /^0 min total/)
+  await click('#originA')
+  await $('#content input').fill('invalid station')
+  assert.equal(await $('.choice').count(), 0)
+  await $('#content input').fill('701')
+  await page.keyboard.press('Enter')
+  await ready()
+  await click('#originB')
+  await $('#content input').fill('L29')
+  await page.keyboard.press('Enter')
+  await ready()
+  await $('#limit').selectOption('0')
+  await ready()
+  assert.equal(await text('#results h2'), 'No shared station')
+  await click('#results button')
+  await ready()
+  assert.equal(await $('#limit').inputValue(), '2')
+  await click('#reset')
+  await ready()
+  await click('#explore')
+  await $('#content input').fill('R06')
+  await page.keyboard.press('Enter')
+  assert.equal(await text('#results h2'), '36 Av')
+  await click('#reset')
+  await ready()
+  const canvas = $('#diagram')
+  const original = await canvas.screenshot()
+  await canvas.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Home')
+  await canvas.evaluate((node) => node.blur())
+  await click('#in')
+  assert(!original.equals(await canvas.screenshot()))
+  await click('#out')
+  await click('#fit')
+  const box = await canvas.boundingBox()
+  await page.mouse.move(box.x + 50, box.y + 100)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 70, box.y + 110)
+  await page.mouse.up()
+  assert(!original.equals(await canvas.screenshot()))
+  await click('#fit')
+  // Select the blue start, using the rendered marker rather than a hard-coded pixel.
+  const xy = await canvas.evaluate((c) => {
+    const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    for (let y = 50; y < c.height - 2; y++)
+      for (let x = 0; x < c.width; x++) {
+        const i = 4 * (x + y * c.width)
+        if (pixels[i] === 35 && pixels[i + 1] === 85 && pixels[i + 2] === 229) return { x, y }
+      }
+  })
+  assert(xy)
+  await canvas.click({ position: xy })
+  assert.equal(await text('#results h2'), '125 St')
+  await page.goto(url + '#fall26/ZZZ/L17/am')
+  await ready()
+  assert.match(await text('#notice'), /Invalid trip/)
+  assert.equal(await text('#results h2'), '14 St–Union Sq')
+  await page.goto(url + '#fall26/701/D26/pm')
+  await ready()
+  assert.equal(await text('#results h2'), '7 Av')
+  console.log('Requested project assets', [...resources].sort())
+  assert.deepEqual(failures, [])
+  console.log('Controls, ranking, links, keyboard, map, errors and local-only network passed')
+} finally {
+  await browser?.close()
+  server.close()
+}

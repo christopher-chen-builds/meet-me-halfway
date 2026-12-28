@@ -22,7 +22,7 @@ def seconds(value):
 
 
 def services(day, calendar, exceptions):
-    weekday = date.fromisoformat(day).strftime("%A").lower()
+    weekday = "monday tuesday wednesday thursday friday saturday sunday".split()[date.fromisoformat(day).weekday()]
     active = {row["service_id"] for row in calendar
               if row["start_date"] <= day <= row["end_date"] and row[weekday] == "1"}
     for row in exceptions:
