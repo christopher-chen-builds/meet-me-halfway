@@ -1201,3 +1201,12 @@ button:disabled {
 
 .searching { color:var(--muted); padding:1rem 0; line-height:1.5 }
 #results[aria-busy=true]:not(:has(.searching)) { opacity:.65; cursor:progress }
+
+@media(max-width:700px) {
+  #swap { width:40px; height:40px; right:6px }
+  .zoom button, #explore { width:40px; height:40px }
+  #explore { width:auto; min-width:40px }
+  .objective button { min-height:44px }
+  nav button { min-height:40px }
+  #share { min-height:38px; top:11px }
+}

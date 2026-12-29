@@ -24,8 +24,8 @@ Load the original example or append `#fall26/A15/L17/am` to the local URL. Leave
 
 | Goal | Meet at | A | B | Total | Difference |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Shortest worst trip | 14 St–Union Sq | 22 | 21 | 43 | 1 |
-| Fewest total minutes | Myrtle–Wyckoff Avs | 39.5 | 0 | 39.5 | 39.5 |
+| Minimize longer trip | 14 St–Union Sq | 22 | 21 | 43 | 1 |
+| Minimize total time | Myrtle–Wyckoff Avs | 39.5 | 0 | 39.5 | 39.5 |
 
 All figures are minutes. A waits one minute, rides the A train from 8:01 to 8:17, walks 90 seconds to the L, waits 30 seconds and rides from 8:19 to 8:22. B boards the L at 8:02:30 and arrives at 8:21. Balancing the trips adds 3½ minutes overall and cuts 17½ minutes off the longer trip. Select **36 Av** below the itineraries to inspect the geographic midpoint.
 

@@ -67,7 +67,7 @@ function help() {
     'How it works',
     el('h3', 'What counts as halfway?'),
     para(
-      'Shortest worst trip keeps the longer ride as short as possible. Fewest total minutes adds both trips, even if one person stays put. Select any reachable dot to compare it with the winner.',
+      'Minimize longer trip picks the station that gets the last traveler there soonest. Minimize total time adds both rides, even if one person stays put. Select any reachable dot to compare it with the winner.',
     ),
     el('h3', 'What does a fairer split cost?'),
     para(
