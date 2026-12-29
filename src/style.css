@@ -205,7 +205,8 @@ nav button,
 }
 #swap {
   position: absolute;
-  z-index: 2;
+  /* Both origin buttons rise to layer 5 on keyboard focus. */
+  z-index: 6;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);

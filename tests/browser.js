@@ -33,6 +33,14 @@ const url = 'http://127.0.0.1:' + server.address().port + '/halfway/'
 let browser
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true })
+  await checkMobileSwap(browser)
+  if (!process.argv.includes('--swap-only')) await checkApplication(browser)
+} finally {
+  await browser?.close()
+  server.close()
+}
+
+async function checkApplication(browser) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     reducedMotion: 'reduce',
@@ -307,7 +315,60 @@ try {
   console.log('Requested project assets', [...resources].sort())
   assert.deepEqual(failures, [])
   console.log('Controls, ranking, links, keyboard, map, errors and local-only network passed')
-} finally {
-  await browser?.close()
-  server.close()
+}
+
+// Keep keyboard focus on each origin while a touch lands on the overlapping button.
+async function checkMobileSwap(browser) {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  const failures = []
+  page.setDefaultTimeout(6000)
+  page.on('pageerror', (error) => failures.push(error.message))
+  const swap = page.locator('#swap')
+  const ready = () => page.locator('#results:not([aria-busy]) .rank').nth(1).waitFor()
+  const original = ['23 min', '19.5 min']
+  for (const width of [320, 360, 375, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(url)
+    await ready()
+    await page.locator('.rank').nth(1).tap()
+    for (const [origin, tab, offset, key] of [
+      ['originA', 'Shift+Tab', -7, 'Enter'],
+      ['originB', 'Tab', 7, 'Space'],
+    ]) {
+      await swap.focus()
+      await page.keyboard.press(tab)
+      assert(await page.locator('#' + origin + ':focus-visible').count())
+      const { x, y, hits } = await swap.evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        const x = box.left + box.width / 2
+        const y = box.top + box.height / 2
+        const hits = [-7, 0, 7].map((dy) => document.elementFromPoint(x, y + dy)?.closest('button')?.id)
+        return { x, y, hits }
+      })
+      await page.touchscreen.tap(x, y + offset)
+      const dialog = page.locator('#modal[open]')
+      console.log(width, origin, 'top/center/bottom:', hits.join('/'), 'picker opened:', await dialog.count())
+      if (await dialog.count()) {
+        failures.push(width + ' ' + origin + ' intercepted Swap')
+        await page.keyboard.press('Escape')
+        continue
+      }
+      assert.deepEqual(hits, ['swap', 'swap', 'swap'])
+      await ready()
+      assert.equal(await page.locator('#results h2').textContent(), '3 Av')
+      assert.deepEqual(await page.locator('.barLabel strong').allTextContents(), [...original].reverse())
+      assert.equal(new URL(page.url()).hash, '#fall26/L17/A15/am')
+      await swap.focus()
+      await page.keyboard.press(key)
+      await ready()
+      assert.equal(await page.locator('#results h2').textContent(), '3 Av')
+      assert.deepEqual(await page.locator('.barLabel strong').allTextContents(), original)
+      assert.equal(new URL(page.url()).hash, '#fall26/A15/L17/am')
+      assert(await page.locator('#swap:focus-visible').count())
+    }
+  }
+  await context.close()
+  assert.deepEqual(failures, [])
+  console.log('Mobile touch, Enter and Space preserved 3 Av and reversed both journeys')
 }
