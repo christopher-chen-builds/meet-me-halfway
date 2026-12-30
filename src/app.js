@@ -30,7 +30,7 @@ const time = (s) => {
   )
 }
 const presets = [
-  ['A15', 'L17', 'am', 'Harlem to Bushwick'],
+  ['122', 'L17', 'am', 'Upper West Side to Bushwick'],
   ['701', 'D26', 'pm', 'Queens to Brooklyn'],
   ['120', '420', 'sat', 'Uptown to Downtown'],
 ]
@@ -71,7 +71,7 @@ function help() {
     ),
     el('h3', 'What does a fairer split cost?'),
     para(
-      'In the Tuesday 8 AM example, meeting at Myrtle–Wyckoff Avs takes A 39.5 minutes from 125 St. B is already there. At 14 St–Union Sq, A travels 22 minutes and B travels 21. A saves 17.5 minutes and B adds 21, so the pair spends 3.5 extra minutes in total.',
+      'On Tuesday at 8 AM, the trip from 79 St on the Upper West Side to Myrtle–Wyckoff Avs in Bushwick takes A 33.5 minutes. B is already there. Meeting at 1 Av takes A 18.5 minutes and B 18 minutes. A saves 15 minutes and B adds 18, so the pair spends 3 extra minutes in total.',
     ),
     el('h3', 'From platform to platform'),
     para(
@@ -137,10 +137,13 @@ async function main() {
     trips = $('#routes')
   function refresh(preferred) {
     keepStation = preferred
+    const [westSide, bushwick] = presets[0]
+    const openingPair = (a === westSide && b === bushwick) || (a === bushwick && b === westSide)
     for (const [index, id] of [a, b].entries()) {
       const side = index ? 'B' : 'A'
       const node = $('#origin' + side)
-      node.querySelector('strong').textContent = name(id)
+      node.querySelector('strong').textContent =
+        openingPair && id === westSide ? name(id) + ' · Upper West Side' : name(id)
       node.querySelector('small').textContent =
         info[id].borough + '  ·  ' + info[id].lines + '  ·  ' + id
     }

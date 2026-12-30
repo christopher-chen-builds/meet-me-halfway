@@ -2,7 +2,7 @@
 
 Where should two New Yorkers meet if neither wants the longest trip? Compare the fastest combined journey with the smallest possible maximum, using scheduled trains at 423 subway complexes.
 
-![Blue and orange train paths converge at 14 St–Union Sq. The ranked list shows a 22-minute trip from 125 St and a 21-minute trip from Myrtle–Wyckoff Avs.](docs/desktop.png)
+![Blue and orange routes converge at 1 Av, 18½ minutes from 79 St on the Upper West Side and 18 minutes from Myrtle–Wyckoff Avs in Bushwick.](docs/desktop.png)
 
 [Phone view](docs/mobile.png) · [Wide preview](docs/share.png) · [Sources and rights](docs/sources.md)
 
@@ -20,14 +20,16 @@ Open the loopback address and port printed by Python. The build uses relative pa
 
 ## Reproduce the opening trip
 
-Load the original example or append `#fall26/A15/L17/am` to the local URL. Leave the transfer limit at two. Both travelers start at 8 AM on Tuesday, December 15, 2026.
+Choose **Upper West Side to Bushwick** or append `#fall26/122/L17/am` to the local URL. Leave the transfer limit at two. Both travelers start at 8 AM on Tuesday, December 15, 2026.
 
 | Goal | Meet at | A | B | Total | Difference |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Minimize longer trip | 14 St–Union Sq | 22 | 21 | 43 | 1 |
-| Minimize total time | Myrtle–Wyckoff Avs | 39.5 | 0 | 39.5 | 39.5 |
+| Minimize longer trip | 1 Av | 18.5 | 18 | 36.5 | 0.5 |
+| Minimize total time | Myrtle–Wyckoff Avs | 33.5 | 0 | 33.5 | 33.5 |
 
-All figures are minutes. A waits one minute, rides the A train from 8:01 to 8:17, walks 90 seconds to the L, waits 30 seconds and rides from 8:19 to 8:22. B boards the L at 8:02:30 and arrives at 8:21. Balancing the trips adds 3½ minutes overall and cuts 17½ minutes off the longer trip. Select **36 Av** below the itineraries to inspect the geographic midpoint.
+All figures are minutes. A boards the 1 at 79 St at 8:00, reaches 72 St at 8:01:30 and catches the 2 at 8:02. At 14 St, A has three minutes to walk to 6 Av and 30 seconds to wait for the L. It leaves at 8:14:30 and reaches 1 Av at 8:18:30. B boards the L at Myrtle–Wyckoff Avs at 8:02:30 and reaches 1 Av at 8:18.
+
+Meeting at 1 Av adds three minutes overall and cuts 15 minutes off the longer trip. Select **Hunters Point Av** below the itineraries to compare the geographic midpoint. Trips there take 19½ and 30 minutes.
 
 ## What three extra minutes buy on Saturday
 
@@ -53,6 +55,6 @@ npm run build
 npm run browser
 ```
 
-The browser check launches installed Google Chrome headlessly on a random loopback port. It checks layouts, controls, keyboard use, network isolation and WCAG rules with axe. Set `CAPTURE=1` for the last command to refresh the three browser captures. See the [source ledger](docs/sources.md) for the optional pinned rebuild and raw trip cross-check.
+The browser check launches installed Google Chrome headlessly on a random loopback port. It checks layouts, controls, keyboard use, network isolation and WCAG rules with axe. Set `CAPTURE=1` for the last command to refresh the desktop, mobile, share and high-resolution portfolio captures. See the [source ledger](docs/sources.md) for the optional pinned rebuild and raw trip cross-check.
 
 An independent personal project by Christopher Chen. [Portfolio caption and image descriptions](docs/caption.md).

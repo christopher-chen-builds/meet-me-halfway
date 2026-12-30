@@ -73,6 +73,7 @@ test('real presets, same origin, swap symmetry, all windows and limits', () => {
   for (const name of ['am', 'pm', 'sat']) {
     const w = read(name)
     for (const [a, b] of [
+      ['122', 'L17'],
       ['A15', 'L17'],
       ['701', 'D26'],
       ['120', '420'],
@@ -93,6 +94,11 @@ test('real presets, same origin, swap symmetry, all windows and limits', () => {
           assert.deepEqual(first[0].A, second[0].B)
           assert.deepEqual(first[0].B, second[0].A)
           if (a === b) assert.equal(first[0].total, 0)
+          if (a === '122' && name === 'am' && limit === 2)
+            assert.deepEqual(
+              [first[0].id, first[0].a, first[0].b],
+              objective === 'worst' ? ['L06', 1110, 1080] : ['L17', 2010, 0],
+            )
           if (a === 'A15' && name === 'am' && limit === 2)
             assert.deepEqual(
               [first[0].id, first[0].a, first[0].b],
@@ -129,6 +135,7 @@ test('links must identify exactly two canonical IDs and one replay', () => {
 
 test('the cost of fairness is the change in combined travel, regardless of traveler order', () => {
   for (const [window, a, b, fairId, fastId, extra, saved] of [
+    ['am', '122', 'L17', 'L06', 'L17', 180, 900],
     ['am', 'A15', 'L17', '635', 'L17', 210, 1050],
     ['sat', '120', '420', '631', '229', 180, 420],
   ]) {

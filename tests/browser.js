@@ -34,7 +34,18 @@ let browser
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true })
   await checkMobileSwap(browser)
-  if (!process.argv.includes('--swap-only')) await checkApplication(browser)
+  if (!process.argv.includes('--swap-only')) {
+    await checkApplication(browser)
+    if (process.env.CAPTURE) {
+      const card = await browser.newPage({ viewport: { width: 1440, height: 841 }, deviceScaleFactor: 2 })
+      await card.goto(url)
+      await card.locator('#results:not([aria-busy]) .rank').nth(2).waitFor()
+      await card.evaluate(() => document.fonts.ready)
+      assert.equal(await card.locator('#results h2').textContent(), '1 Av')
+      await card.screenshot({ path: 'docs/portfolio.png' })
+      await card.close()
+    }
+  }
 } finally {
   await browser?.close()
   server.close()
@@ -127,15 +138,20 @@ async function checkApplication(browser) {
   }
   await page.goto(url)
   await ready()
-  assert.equal(await text('#results h2'), '14 St–Union Sq')
-  assert.equal(await text('.metrics'), '43 min total\n·\n1 min apart')
-  assert.match(await text('#routes'), /Transfer walk · 1.5 min/)
+  assert.equal(new URL(page.url()).hash, '#fall26/122/L17/am')
+  assert.equal(await text('#originA strong'), '79 St · Upper West Side')
+  assert.equal(await text('#originB strong'), 'Myrtle–Wyckoff Avs')
+  assert.match(await text('#routes'), /8:18:30 AM/)
+  assert.match(await text('#routes'), /8:18 AM/)
+  assert.equal(await text('#results h2'), '1 Av')
+  assert.equal(await text('.metrics'), '36.5 min total\n·\n0.5 min apart')
+  assert.match(await text('#routes'), /Transfer walk · 3 min/)
   assert.match(await text('#routes'), /8:02:30 AM/)
-  assert.match(await text('aside'), /49 min.*22 min/)
-  const openingNote = '14 St–Union Sq takes 22 min for A and 21 min for B. ' +
-    'Myrtle–Wyckoff Avs takes 39.5 min for A and 0 min for B.'
+  assert.match(await text('aside'), /Hunters Point Av.*30 min.*18.5 min/)
+  const openingNote = '1 Av takes 18.5 min for A and 18 min for B. ' +
+    'Myrtle–Wyckoff Avs takes 33.5 min for A and 0 min for B.'
   assert((await text('.note')).includes(openingNote))
-  assert.match(await text('aside section'), /saves A 17.5 min and adds 21 min for B.*3.5 min more/)
+  assert.match(await text('aside section'), /saves A 15 min and adds 18 min for B.*3 min more/)
 
   const links = await page.locator('a').evaluateAll((nodes) => nodes.map((n) => n.href))
   assert.deepEqual(links, ['https://www.mta.info/alerts', 'https://www.mta.info/developers'])
@@ -159,44 +175,52 @@ async function checkApplication(browser) {
   await ready()
   assert.equal(await text('#results h2'), '3 Av')
   assert.match(await text('.barRow.A'), /19.5 min/)
-  assert.match(await text('.barRow.B'), /23 min/)
+  assert.match(await text('.barRow.B'), /17 min/)
   await click('#swap')
   await ready()
   assert.equal(await text('#results h2'), '3 Av')
   await click('aside button')
-  assert.equal(await text('#results h2'), '36 Av')
+  assert.equal(await text('#results h2'), 'Hunters Point Av')
+  assert.deepEqual(await $('.barLabel strong').allTextContents(), ['19.5 min', '30 min'])
   await click('aside button')
   await click('#swap')
   await ready()
-  assert.equal(await text('#results h2'), '14 St–Union Sq')
-  assert.match(await text('.barRow.A'), /21 min/)
-  assert.match(await text('.note'), /0 min for A and 39.5 min for B/)
-  assert.match(await text('aside section'), /saves B 17.5 min and adds 21 min for A/)
+  assert.equal(await text('#results h2'), '1 Av')
+  assert.match(await text('.barRow.A'), /18 min/)
+  assert.match(await text('.note'), /0 min for A and 33.5 min for B/)
+  assert.match(await text('aside section'), /saves B 15 min and adds 18 min for A/)
   await $('#window').selectOption('sat')
   await ready()
   assert.match(await text('#date'), /19/)
   await $('#limit').selectOption('1')
   await ready()
   await click('#share')
-  assert.equal(await page.evaluate(() => window.copied), url + '#fall26/L17/A15/sat')
+  assert.equal(await page.evaluate(() => window.copied), url + '#fall26/L17/122/sat')
   await click('#reset')
   await ready()
   for (const [index, station] of [
     [1, '7 Av'],
     [2, 'Grand Central–42 St'],
-    [0, '14 St–Union Sq'],
+    [0, '1 Av'],
   ]) {
     await click('#examples')
+    assert.match(await $('.choice').first().innerText(), /Upper West Side to Bushwick/)
     await $('.choice').nth(index).click()
     await ready()
     assert.equal(await text('#results h2'), station)
   }
   await click('#help')
-  assert.match(await text('#content'), /17.5 minutes.*21.*3.5 extra minutes/)
+  assert.match(await text('#content'), /15 minutes.*18.*3 extra minutes/)
   await audit('help dialog')
   await page.keyboard.press('Escape')
   await click('#assumptions')
   await click('#close')
+  // The old sample is still a valid explicitly shared journey.
+  await page.goto(url + '#fall26/A15/L17/am')
+  await ready()
+  assert.equal(await text('#results h2'), '14 St–Union Sq')
+  assert.match(await text('.barRow.A'), /22 min/)
+  assert.match(await text('.barRow.B'), /21 min/)
   await click('#originB')
   await $('#content input').fill('125 St')
   await audit('station search')
@@ -246,9 +270,9 @@ async function checkApplication(browser) {
   await click('#reset')
   await ready()
   await click('#explore')
-  await $('#content input').fill('R06')
+  await $('#content input').fill('720')
   await page.keyboard.press('Enter')
-  assert.equal(await text('#results h2'), '36 Av')
+  assert.equal(await text('#results h2'), 'Hunters Point Av')
   await click('#reset')
   await ready()
   const canvas = $('#diagram')
@@ -264,7 +288,7 @@ async function checkApplication(browser) {
   assert(xy)
   const atOrigin = async (dx = 0, dy = 0) => {
     await canvas.hover({ position: { x: xy.x + dx, y: xy.y + dy } })
-    return await $('#hover').isVisible() && (await text('#hover')).endsWith('A15')
+    return await $('#hover').isVisible() && (await text('#hover')).endsWith('122')
   }
   assert(await atOrigin())
   await canvas.focus()
@@ -287,17 +311,17 @@ async function checkApplication(browser) {
   // The station label, including its white area, must act like its marker.
   const label = { x: xy.x, y: xy.y - 24 }
   await canvas.hover({ position: label })
-  assert.match(await text('#hover'), /125 St · A15/)
+  assert.match(await text('#hover'), /79 St · 122/)
   await canvas.click({ position: label })
-  assert.equal(await text('#results h2'), '125 St')
+  assert.equal(await text('#results h2'), '79 St')
   await click('#reset')
   await ready()
   await canvas.click({ position: xy })
-  assert.equal(await text('#results h2'), '125 St')
+  assert.equal(await text('#results h2'), '79 St')
   await page.goto(url + '#fall26/ZZZ/L17/am')
   await ready()
   assert.match(await text('#notice'), /Invalid trip/)
-  assert.equal(await text('#results h2'), '14 St–Union Sq')
+  assert.equal(await text('#results h2'), '1 Av')
   await page.goto(url + '#fall26/701/D26/pm')
   await ready()
   assert.equal(await text('#results h2'), '7 Av')
@@ -326,7 +350,7 @@ async function checkMobileSwap(browser) {
   page.on('pageerror', (error) => failures.push(error.message))
   const swap = page.locator('#swap')
   const ready = () => page.locator('#results:not([aria-busy]) .rank').nth(1).waitFor()
-  const original = ['23 min', '19.5 min']
+  const original = ['17 min', '19.5 min']
   for (const width of [320, 360, 375, 390]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(url)
@@ -358,13 +382,13 @@ async function checkMobileSwap(browser) {
       await ready()
       assert.equal(await page.locator('#results h2').textContent(), '3 Av')
       assert.deepEqual(await page.locator('.barLabel strong').allTextContents(), [...original].reverse())
-      assert.equal(new URL(page.url()).hash, '#fall26/L17/A15/am')
+      assert.equal(new URL(page.url()).hash, '#fall26/L17/122/am')
       await swap.focus()
       await page.keyboard.press(key)
       await ready()
       assert.equal(await page.locator('#results h2').textContent(), '3 Av')
       assert.deepEqual(await page.locator('.barLabel strong').allTextContents(), original)
-      assert.equal(new URL(page.url()).hash, '#fall26/A15/L17/am')
+      assert.equal(new URL(page.url()).hash, '#fall26/122/L17/am')
       assert(await page.locator('#swap:focus-visible').count())
     }
   }

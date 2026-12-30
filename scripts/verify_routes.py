@@ -11,7 +11,7 @@ import {journeys, compare, rank} from './src/route.js'
 const load=n=>JSON.parse(fs.readFileSync('data/'+n+'.json'))
 const s=load('stations')
 const result=[]
-for(const [a,b,window] of [['A15','L17','am'],['701','D26','pm'],['120','420','sat']]){
+for(const [a,b,window] of [['122','L17','am'],['701','D26','pm'],['120','420','sat']]){
   const t=load(window)
   const best=rank(compare(journeys(s,t,a,2),journeys(s,t,b,2),t.start),'worst')[0]
   result.push([a,b,window,t.start,best])
