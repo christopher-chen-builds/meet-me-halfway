@@ -121,14 +121,16 @@ async function main() {
   let [a, b, windowId] = initial || presets[0]
   let limit = 2,
     goal = 'worst',
-    routes = [],
+    routes, // undefined while loading or failed; [] is a completed search with no match
     start,
     request = 0,
     ordered = [],
     selected,
     keepStation
   const originName = (id) => a !== b && name(a) === name(b) ? name(id) + ' · ' + id : name(id)
-  const map = diagram($('#diagram'), stations, geography, name, choose)
+  const canvas = $('#diagram')
+  const mapLabel = canvas.getAttribute('aria-label')
+  const map = diagram(canvas, stations, geography, name, choose)
   const worker = new Worker('./worker.js', { type: 'module' })
   if (location.hash && !initial) notify('Invalid trip link. Showing the original example.')
   const results = $('#results'),
@@ -136,6 +138,15 @@ async function main() {
   const tripHash = () => '#fall26/' + [a, b, windowId].join('/')
   function updateLinkScope() {
     $('#linkScope').hidden = goal === 'worst' && limit === 2 && selected === ordered[0]
+  }
+  function clearRoutes() {
+    routes = selected = undefined
+    ordered = []
+    $('#explore').disabled = true
+    trips.replaceChildren()
+    canvas.setAttribute('aria-label', 'Starting stations only. No routes to display.')
+    map([a, b], undefined, [])
+    updateGoal()
   }
   function refresh(preferred) {
     keepStation = preferred
@@ -155,17 +166,20 @@ async function main() {
     $('#limit').value = limit
     $('#cap').textContent = $('#limit').selectedOptions[0].textContent
     history.replaceState(null, '', tripHash())
-    updateLinkScope()
+    // Never reuse an itinerary with new origins, departure or transfer settings.
     results.setAttribute('aria-busy', 'true')
+    clearRoutes()
+    results.replaceChildren(el('p', 'Comparing both trips on the subway timetable…', 'searching'))
     worker.postMessage({ request: ++request, a, b, windowId, limit })
   }
   const fail = () => {
+    keepStation = undefined
+    clearRoutes()
     results.removeAttribute('aria-busy')
     results.replaceChildren(
       para('The local schedule could not load.'),
       button('Try again', () => location.reload(), 'dark'),
     )
-    trips.replaceChildren()
   }
   worker.onerror = fail
   worker.onmessage = ({ data }) => {
@@ -176,14 +190,21 @@ async function main() {
     results.removeAttribute('aria-busy')
     sort(keepStation)
   }
-  function sort(preferred) {
+  function updateGoal() {
+    updateLinkScope()
     for (const mode of ['worst', 'total']) $('#' + mode).setAttribute('aria-pressed', goal === mode)
+  }
+  function sort(preferred) {
+    updateGoal()
+    if (!routes) return
     ordered = rank(routes, goal)
     choose(ordered.find((row) => row.id === preferred)?.id ?? ordered[0]?.id)
   }
   function choose(id) {
+    if (!routes) return
     selected = ordered.find((r) => r.id === id)
     updateLinkScope()
+    if (selected) canvas.setAttribute('aria-label', mapLabel)
     map(
       [a, b],
       selected,
@@ -481,7 +502,7 @@ async function main() {
   $('#explore').onclick = () => search('meeting')
   $('#swap').onclick = () => {
     ;[a, b] = [b, a]
-    refresh(selected?.id)
+    refresh(selected?.id ?? keepStation)
   }
   $('#window').onchange = (e) => {
     windowId = e.target.value
@@ -557,6 +578,7 @@ async function main() {
     }
   }
   addEventListener('hashchange', () => {
+    if (modal.open && content.querySelector('.list')) modal.close()
     const value = parseLink(location.hash, stations)
     if (!value) notify('Invalid trip link. Showing the original example.')
     restart(value || presets[0])

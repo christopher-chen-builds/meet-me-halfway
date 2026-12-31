@@ -35,6 +35,7 @@ try {
   browser = await chromium.launch({ channel: 'chrome', headless: true })
   await checkMobileSwap(browser)
   if (!process.argv.includes('--swap-only')) {
+    for (const width of [390, 1440]) await checkPending(browser, width)
     await checkCopyLink(browser)
     await checkApplication(browser)
     if (process.env.CAPTURE) {
@@ -500,4 +501,102 @@ async function checkCopyLink(browser) {
   assert(await copy.isEnabled())
   await page.close()
   console.log('Copy scope, duplicate guard, changed trip, dialog focus and manual fallback passed')
+}
+
+async function checkPending(browser, width) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  page.setDefaultTimeout(7000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    // Hold real timetable replies, not the requests or route calculations.
+    window.replies = {}
+    window.Worker = class extends Worker {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', (e) => {
+          if (e.data.request === 1) return
+          e.stopImmediatePropagation()
+          window.replies[e.data.request] = (fail) =>
+            this.onmessage({ data: fail ? { request: e.data.request, error: true } : e.data })
+        })
+      }
+    }
+  })
+  await page.goto(url + '#fall26/122/L17/am')
+  const text = (selector) => page.locator(selector).innerText()
+  const click = (selector) => page.locator(selector).click()
+  const release = async (id, fail = false) => {
+    await page.waitForFunction((id) => id in window.replies, id)
+    await page.evaluate(([id, fail]) => window.replies[id](fail), [id, fail])
+  }
+  await page.locator('#results:not([aria-busy]) .rank').nth(1).waitFor()
+  const pending = async () => {
+    assert.equal(await page.getAttribute('#results', 'aria-busy'), 'true')
+    assert.equal(await page.locator('#routes > *, .rank, #results h2').count(), 0)
+    assert(await page.locator('#explore').isDisabled())
+    assert(await page.locator('.searching').isVisible())
+  }
+  const firstBoard = (side) =>
+    page.locator('article.' + side + ' p').filter({ hasText: /^Board / }).first().innerText()
+  const oldRank = await page.locator('.rank').nth(1).elementHandle()
+  await click('#swap')
+  await pending()
+  await click('#total')
+  await oldRank.evaluate((row) => row.click())
+  await page.click('#diagram')
+  assert.match(await page.getAttribute('#diagram', 'aria-label'), /Starting stations only/)
+  await pending()
+  assert.equal(await page.getAttribute('#total', 'aria-pressed'), 'true')
+  await release(2)
+  assert.equal(await text('#results h2'), 'Myrtle–Wyckoff Avs')
+  assert.equal(await text('article.A .summary'), 'Already here')
+  assert.match(await firstBoard('B'), /79 St$/)
+  await click('#worst')
+  assert.equal(await text('article.A h3'), 'Myrtle–Wyckoff Avs')
+  assert.match(await firstBoard('A'), /Myrtle–Wyckoff Avs$/)
+  assert.match(await firstBoard('B'), /79 St$/)
+
+  await page.locator('.rank').nth(1).click()
+  await click('#swap')
+  await click('#swap')
+  await pending()
+  await release(4)
+  assert.equal(await text('#results h2'), '3 Av')
+  const correct = await text('#routes')
+  await release(3)
+  assert.equal(await text('#routes'), correct)
+  await page.selectOption('#window', 'sat')
+  await click('#worst')
+  await pending()
+  assert.match(await text('#date'), /Sat, Dec 19/)
+  await release(5)
+  assert.match(await firstBoard('A'), /^Board 11:.*Myrtle–Wyckoff Avs$/)
+  assert.match(await firstBoard('B'), /^Board 11:.*79 St$/)
+  await page.selectOption('#limit', '0')
+  await pending()
+  await release(6)
+  assert.equal(await text('#cap'), 'Direct only')
+  assert.equal(await text('#results h2'), '14 St')
+  assert.deepEqual(await page.locator('#routes .summary').allTextContents(), ['Direct', 'Direct'])
+
+  await click('#reset')
+  await release(7)
+  await click('#explore')
+  await page.evaluate(() => { location.hash = '#fall26/701/D26/pm' })
+  await page.locator('#results[aria-busy]').waitFor()
+  assert(await page.locator('#modal').isHidden())
+  await pending()
+  await release(8, true)
+  await click('#total')
+  assert.match(await text('#results'), /Try again/)
+  assert(await page.locator('#explore').isDisabled())
+  assert.equal(await page.locator('#routes > *').count(), 0)
+  await click('#reset')
+  await release(9)
+  assert.equal(await text('#results h2'), '1 Av')
+  assert(await page.locator('#explore').isEnabled())
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log(width, 'pending swaps, goal, reverse delivery, Saturday, direct, hash, error and recovery passed')
 }
