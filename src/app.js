@@ -87,9 +87,7 @@ function help() {
     para(
       'This is an independent replay of regular MTA schedules, retrieved December 28, 2026. No live changes, buses, Staten Island Railway, accessibility filters or street walks. Background grids and parks are illustrative.',
     ),
-    para(
-      'Share links keep the two origins and departure replay. They open with the original goal and transfer limit.',
-    ),
+    para($('#linkScope').textContent),
   )
 }
 $('#help').onclick = $('#assumptions').onclick = help
@@ -135,6 +133,10 @@ async function main() {
   if (location.hash && !initial) notify('Invalid trip link. Showing the original example.')
   const results = $('#results'),
     trips = $('#routes')
+  const tripHash = () => '#fall26/' + [a, b, windowId].join('/')
+  function updateLinkScope() {
+    $('#linkScope').hidden = goal === 'worst' && limit === 2 && selected === ordered[0]
+  }
   function refresh(preferred) {
     keepStation = preferred
     const [westSide, bushwick] = presets[0]
@@ -152,7 +154,8 @@ async function main() {
     $('#date').textContent = windowId === 'sat' ? 'Sat, Dec 19, 2026' : 'Tue, Dec 15, 2026'
     $('#limit').value = limit
     $('#cap').textContent = $('#limit').selectedOptions[0].textContent
-    history.replaceState(null, '', '#fall26/' + [a, b, windowId].join('/'))
+    history.replaceState(null, '', tripHash())
+    updateLinkScope()
     results.setAttribute('aria-busy', 'true')
     worker.postMessage({ request: ++request, a, b, windowId, limit })
   }
@@ -180,6 +183,7 @@ async function main() {
   }
   function choose(id) {
     selected = ordered.find((r) => r.id === id)
+    updateLinkScope()
     map(
       [a, b],
       selected,
@@ -524,21 +528,32 @@ async function main() {
         return row
       }),
     )
-  $('#share').onclick = async () => {
+  const share = $('#share')
+  share.onclick = async () => {
+    if (share.hasAttribute('aria-disabled')) return
+    const link = location.href.split(/[?#]/)[0] + tripHash()
+    const revision = request
+    const focus = document.activeElement
+    share.setAttribute('aria-disabled', 'true')
+    $('#notice').hidden = true
     try {
-      await navigator.clipboard.writeText(location.href.split('#')[0].split('?')[0] + location.hash)
-      notify('Link copied with origins and departure. Opens with default settings.')
+      await navigator.clipboard.writeText(link)
+      notify(revision === request
+        ? 'Link copied with starting stations and departure replay.'
+        : 'Link copied for the earlier trip.')
     } catch {
+      if (revision !== request || modal.open || document.activeElement !== focus) {
+        notify('Link not copied. Try Copy link again.')
+        return
+      }
       const field = el('input')
       field.readOnly = true
-      field.value = location.href.split('#')[0].split('?')[0] + location.hash
+      field.value = link
       field.setAttribute('aria-label', 'Trip link')
-      open(
-        'Copy trip link',
-        para('Includes origins and departure. Opens with default settings.'),
-        field,
-      )
+      open('Copy link manually', para('Automatic copying failed. Copy the selected link below.'), field)
       field.select()
+    } finally {
+      share.removeAttribute('aria-disabled')
     }
   }
   addEventListener('hashchange', () => {

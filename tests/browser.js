@@ -35,6 +35,7 @@ try {
   browser = await chromium.launch({ channel: 'chrome', headless: true })
   await checkMobileSwap(browser)
   if (!process.argv.includes('--swap-only')) {
+    await checkCopyLink(browser)
     await checkApplication(browser)
     if (process.env.CAPTURE) {
       const card = await browser.newPage({ viewport: { width: 1440, height: 841 }, deviceScaleFactor: 2 })
@@ -395,4 +396,108 @@ async function checkMobileSwap(browser) {
   await context.close()
   assert.deepEqual(failures, [])
   console.log('Mobile touch, Enter and Space preserved 3 Av and reversed both journeys')
+}
+
+// Each recipient opens the actual copied URL in a clean context. No system clipboard.
+async function checkCopyLink(browser) {
+  const original = url + '#fall26/122/L17/am'
+  async function visit(href) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    page.setDefaultTimeout(6000)
+    await page.addInitScript(() => {
+      window.writes = []
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: (link) => new Promise((resolve, reject) => {
+            window.writes.push({ link, resolve, reject })
+          }),
+        },
+      })
+    })
+    await page.goto(href)
+    await page.locator('#results:not([aria-busy]) .rank').nth(2).waitFor()
+    return page
+  }
+  const page = await visit(original)
+  const copy = page.getByRole('button', { name: 'Copy link', exact: true })
+  const scope = page.locator('#linkScope')
+  const ready = () => page.locator('#results:not([aria-busy]) h2').waitFor()
+  const finish = (ok) => page.evaluate((ok) => {
+    const write = window.writes.at(-1)
+    if (ok) write.resolve()
+    else write.reject(new Error('Denied'))
+    return write.link
+  }, ok)
+  assert(await scope.isHidden())
+  await page.click('#total')
+  for (const width of [320, 360, 366, 375, 390, 681, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    assert(await copy.evaluate((button) =>
+      document.querySelector('h1').getBoundingClientRect().right <= button.getBoundingClientRect().left &&
+      document.documentElement.scrollWidth <= innerWidth
+    ), 'Copy link layout at ' + width)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const step of ['total', 'another', 'limited']) {
+    if (step === 'another') await page.locator('.rank').nth(1).click()
+    if (step === 'limited') await page.selectOption('#limit', '1')
+    await ready()
+    const station = await page.innerText('#results h2')
+    assert.equal(station, step === 'total' ? 'Myrtle–Wyckoff Avs' : '14 St')
+    assert(await scope.isVisible())
+    assert.match(await scope.innerText(), /only the two starting stations and departure replay.*top result.*Minimize longer trip.*2 transfers/)
+    await copy.click()
+    const link = await finish(true)
+    assert.equal(link, original)
+    const recipient = await visit(link)
+    assert.equal(await recipient.getAttribute('#worst', 'aria-pressed'), 'true')
+    assert.equal(await recipient.inputValue('#limit'), '2')
+    assert.equal(await recipient.innerText('#results h2'), '1 Av')
+    assert(await recipient.locator('#linkScope').isHidden())
+    console.log(step, station, '→ fresh recipient at 1 Av, longer trip, cap 2', new URL(link).hash)
+    await recipient.close()
+  }
+  await page.click('#worst')
+  assert(await scope.isVisible()) // Transfer limit alone.
+  await page.click('#reset')
+  await ready()
+  assert(await scope.isHidden())
+  await page.locator('.rank').nth(1).click()
+  assert(await scope.isVisible()) // Station selection alone.
+  await copy.evaluate((button) => { button.click(); button.click(); button.click() })
+  assert.equal(await page.evaluate(() => window.writes.length), 4)
+  assert(await copy.isDisabled())
+  await page.selectOption('#window', 'sat')
+  await ready()
+  await page.focus('#window')
+  assert.equal(await finish(false), original)
+  assert(await page.locator('#window:focus').count())
+  assert(await page.locator('#modal').isHidden())
+  assert.match(await page.innerText('#notice'), /Link not copied/)
+  assert(await copy.isEnabled())
+
+  await copy.click()
+  await page.click('#help')
+  const heading = await page.innerText('#heading')
+  await finish(false)
+  assert.equal(await page.innerText('#heading'), heading)
+  await page.keyboard.press('Escape')
+  await copy.click()
+  await page.selectOption('#window', 'am')
+  await ready()
+  assert.equal(await finish(true), url + '#fall26/122/L17/sat')
+  assert.match(await page.innerText('#notice'), /earlier trip/)
+
+  await page.evaluate(() => history.replaceState(null, '', '?omit=1' + location.hash))
+  await copy.focus()
+  await page.keyboard.press('Enter')
+  assert.equal(await finish(false), original)
+  const field = page.getByRole('textbox', { name: 'Trip link' })
+  assert.equal(await field.inputValue(), original)
+  assert(await field.evaluate((el) => el.readOnly && el === document.activeElement &&
+    el.selectionStart === 0 && el.selectionEnd === el.value.length))
+  await page.keyboard.press('Escape')
+  assert(await copy.isEnabled())
+  await page.close()
+  console.log('Copy scope, duplicate guard, changed trip, dialog focus and manual fallback passed')
 }

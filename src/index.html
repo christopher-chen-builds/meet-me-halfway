@@ -19,9 +19,10 @@
       <button id="examples" data-icon="dice">Examples</button>
       <button id="help" data-icon="info">How it works</button>
       <button id="reset" aria-label="Reset to original trip" title="Reset to original trip" data-icon="reset"></button>
-      <button id="share" class="dark" data-icon="share">Share<span> trip</span></button>
+      <button id="share" class="dark" data-icon="share" aria-describedby="linkScope">Copy link</button>
     </nav>
   </div>
+  <p class="wrap" id="linkScope" hidden>Links include only the two starting stations and departure replay. They open at the top result for “Minimize longer trip” with up to 2 transfers.</p>
 </header>
 <main class="wrap">
   <div class="controls" role="group" aria-label="Where are you starting?">

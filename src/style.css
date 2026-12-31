@@ -166,8 +166,15 @@ nav button,
 #share svg {
   margin-right: 9px;
 }
-#share span {
-  white-space: pre;
+#share[aria-disabled="true"] {
+  cursor: progress;
+}
+#linkScope {
+  padding-bottom: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: right;
 }
 .controls {
   border: 1px solid var(--line);
@@ -848,8 +855,8 @@ input {
     height: 34px;
     padding: 0 11px;
   }
-  #share span {
-    display: none;
+  #linkScope {
+    text-align: left;
   }
   #share svg {
     margin-right: 6px;
